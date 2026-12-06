@@ -42,9 +42,13 @@ Total runtime on one L4: about 2 hours (bi-encoder ~40 min, reranker ~25 min, pr
 
 To skip training and use the trained models instead:
 
-1. Download `biencoder/` and `reranker/` from: **[Google Drive link – to be added]**
-2. Put them in `outputs/`
-3. Run `SKIP_TRAIN=1 bash run.sh`
+1. Download `final_models.zip` (~500 MB): https://drive.google.com/file/d/1rkkIyCQSWMwDEQzn0g5wmw8eAjpSItwh/view?usp=sharing
+   (or `pip install gdown && gdown 1rkkIyCQSWMwDEQzn0g5wmw8eAjpSItwh`)
+2. Unzip it into `outputs/` so that you have `outputs/biencoder/` and `outputs/reranker/`:
+   ```bash
+   mkdir -p outputs && unzip final_models.zip -d outputs
+   ```
+3. Run `SKIP_TRAIN=1 bash run.sh` (prediction only, ~1 hour)
 
 All random seeds are fixed to 42. GPU kernels are not fully deterministic, so a re-run may differ from the leaderboard score in the third decimal place.
 
