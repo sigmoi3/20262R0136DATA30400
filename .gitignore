@@ -225,3 +225,4 @@ checkpoints/
 *.json
 *.npy
 *.faiss
+hf_cache/
