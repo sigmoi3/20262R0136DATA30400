@@ -1,0 +1,117 @@
+import os
+import re
+import json
+import random
+
+import numpy as np
+import pandas as pd
+import torch
+import torch.nn.functional as F
+
+DATA_DIR = os.environ.get('DATA_DIR', 'data')
+OUT_DIR = os.environ.get('OUT_DIR', 'outputs')
+os.makedirs(OUT_DIR, exist_ok=True)
+
+CFG = {
+    'seed': 42,
+    'student_id': '2022250311',
+
+    'bi_base': 'facebook/contriever-msmarco',
+    'bi_max_len': 320,
+    'bi_batch': 32,
+    'bi_epochs': 4,
+    'bi_lr': 2e-5,
+    'bi_warmup': 0.06,
+    'hn_from': 3,
+    'hn_to': 30,
+    'min_rev': 2,
+
+    'blend': 0.5,
+    'stage1_k': 100,
+
+    'ce_base': 'cross-encoder/ms-marco-MiniLM-L-6-v2',
+    'ce_max_len': 384,
+    'ce_n_neg': 7,
+    'ce_neg_pool': 30,
+    'q_rev': 3,
+    'doc_rev': 2,
+    'rev_chars': 300,
+    'pos_rev_p': 0.5,
+    'ce_batch_q': 16,
+    'ce_lr': 3e-5,
+    'ce_epochs': 3,
+
+    'cand': 100,
+    'rrf_c': 60,
+    'rrf_w': (1.0, 1.0),
+}
+
+
+def set_seed(seed=CFG['seed']):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+
+
+def load_json(name):
+    with open(os.path.join(DATA_DIR, name), encoding='utf-8') as f:
+        return json.load(f)
+
+
+def load_all():
+    return load_json('catalog.json'), load_json('train_gold.json'), load_json('test_queries.json')
+
+
+def tidy(s):
+    return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', s)).strip()
+
+
+def item_passage(c):
+    parts = [c['title'], c['store'], c['features']]
+    if c['description'].strip():
+        parts.append(c['description'])
+    return tidy(' | '.join(p for p in parts if p.strip()))
+
+
+def build_passages(catalog):
+    items = {c['item_id']: c for c in catalog}
+    item_ids = sorted(items)
+    return item_ids, {i: item_passage(items[i]) for i in item_ids}
+
+
+def query_text(q):
+    return tidy(' '.join(r['text'] for r in q['reviews']))
+
+
+def encode_items(model, item_ids, passage):
+    return model.encode([passage[i] for i in item_ids], batch_size=256, convert_to_tensor=True,
+                        normalize_embeddings=True, show_progress_bar=True)
+
+
+def encode_queries(model, queries):
+    return model.encode([query_text(q) for q in queries], batch_size=256, convert_to_tensor=True,
+                        normalize_embeddings=True, show_progress_bar=True)
+
+
+def topk_indices(Q, P, k):
+    out = []
+    for s in range(0, len(Q), 1024):
+        out.append((Q[s:s + 1024] @ P.T).topk(k, dim=1).indices.cpu())
+    return torch.cat(out).numpy()
+
+
+def rrf(lists, weights, c=CFG['rrf_c']):
+    score = {}
+    for lst, w in zip(lists, weights):
+        for r, it in enumerate(lst):
+            score[it] = score.get(it, 0.0) + w / (c + r + 1)
+    return sorted(score, key=score.get, reverse=True)
+
+
+def write_submission(rank, name):
+    cols = ['query_id'] + [f'item_id_{i}' for i in range(1, 11)]
+    df = pd.DataFrame([[qid] + lst[:10] for qid, lst in rank.items()], columns=cols)
+    path = os.path.join(OUT_DIR, f'{name}.csv')
+    df.to_csv(path, index=False)
+    print('saved', path, df.shape)
