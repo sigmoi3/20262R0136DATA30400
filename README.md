@@ -5,16 +5,17 @@ Given five reviews of the same product, the pipeline returns the 10 most likely 
 ## Pipeline
 
 1. **Stage 1 – Bi-encoder retrieval**
-   - `facebook/contriever-msmarco`, fine-tuned on (reviews, product) pairs from `train_gold.json` with MultipleNegativesRankingLoss.
+   - `facebook/contriever-msmarco`, fine-tuned on (reviews, product) pairs from `train_gold.json` with CachedMultipleNegativesRankingLoss (GradCache), effective batch 512 (mini-batch 32), 6 epochs, lr 5e-5.
    - Query = a random subset (2–5) of the five reviews, re-sampled for every epoch copy.
    - One BM25 hard negative per pair (BM25 ranks 4–30 on product metadata).
    - Products that appear in the training set are represented by `normalize(product_vec + 0.5 × mean(train review vecs))`.
+   - Hubness correction: each product's score is reduced by 0.5 × (mean of its 10 highest similarities to all test queries), so products that are close to every query no longer crowd out the right answer.
    - Top 100 candidates per test query.
 2. **Stage 2 – Cross-encoder re-ranking (learning to rank)**
    - `cross-encoder/ms-marco-MiniLM-L-6-v2`, fine-tuned with a listwise softmax loss (1 positive + 7 negatives mined from the stage-1 model).
    - Product documents carry up to two training reviews. During training, each query's five reviews are split into 3 (query side) and 2 (document side), and the document-side reviews are attached to the positive with probability 0.5.
    - Re-ranks the top 100 candidates.
-3. **Fusion** – Reciprocal Rank Fusion (k = 60, weights 1:1) of the stage-2 and stage-1 rankings.
+3. **Fusion** – Reciprocal Rank Fusion (k = 60, weights stage-2 : stage-1 = 0.5 : 1) of the two rankings.
 
 ## Environment
 
@@ -38,7 +39,7 @@ bash run.sh
 ```
 
 This installs the packages, trains both models, and writes `outputs/2022250311_final.csv` (the submitted file).
-Total runtime on one L4: about 2 hours (bi-encoder ~40 min, reranker ~25 min, prediction ~55 min).
+Total runtime on one L4: about 2.5–3 hours (bi-encoder ~65 min, reranker ~25 min, prediction ~55 min).
 
 To skip training and use the trained models instead:
 
