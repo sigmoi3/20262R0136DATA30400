@@ -38,7 +38,7 @@ def main():
     model = SentenceTransformer(CFG['bi_base'], device='cuda')
     model.max_seq_length = CFG['bi_max_len']
     loader = DataLoader(examples, batch_size=CFG['bi_batch'], shuffle=True, drop_last=True)
-    loss = losses.MultipleNegativesRankingLoss(model)
+    loss = losses.CachedMultipleNegativesRankingLoss(model, mini_batch_size=CFG['bi_mini_batch'])
 
     model.fit(train_objectives=[(loader, loss)], epochs=1,
               warmup_steps=math.ceil(len(loader) * CFG['bi_warmup']),

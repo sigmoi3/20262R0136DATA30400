@@ -8,7 +8,7 @@ from sentence_transformers import SentenceTransformer
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 from common import (CFG, OUT_DIR, set_seed, load_all, build_passages, query_text,
-                    encode_items, encode_queries, topk_indices, rrf, write_submission)
+                    encode_items, encode_queries, topk_indices, hub_bias, rrf, write_submission)
 from train_reranker import doc_text
 
 
@@ -25,7 +25,8 @@ def stage1(catalog, train, test):
     P_blend = P.clone()
     P_blend[idx] = F.normalize(P[idx] + CFG['blend'] * Rt, dim=-1)
 
-    top = topk_indices(Qt, P_blend, CFG['stage1_k'])
+    bias = CFG['hub_alpha'] * hub_bias(P_blend, Qt)
+    top = topk_indices(Qt, P_blend, CFG['stage1_k'], bias=bias)
     del bi, P, Qt, Rt, P_blend
     torch.cuda.empty_cache()
     return {q['query_id']: [item_ids[j] for j in r] for q, r in zip(test, top)}, passage

@@ -18,15 +18,18 @@ CFG = {
 
     'bi_base': 'facebook/contriever-msmarco',
     'bi_max_len': 320,
-    'bi_batch': 32,
-    'bi_epochs': 4,
-    'bi_lr': 2e-5,
+    'bi_batch': 512,
+    'bi_mini_batch': 32,
+    'bi_epochs': 6,
+    'bi_lr': 5e-5,
     'bi_warmup': 0.06,
     'hn_from': 3,
     'hn_to': 30,
     'min_rev': 2,
 
     'blend': 0.5,
+    'hub_alpha': 0.5,
+    'hub_k': 10,
     'stage1_k': 100,
 
     'ce_base': 'cross-encoder/ms-marco-MiniLM-L-6-v2',
@@ -43,7 +46,7 @@ CFG = {
 
     'cand': 100,
     'rrf_c': 60,
-    'rrf_w': (1.0, 1.0),
+    'rrf_w': (0.5, 1.0),
 }
 
 
@@ -94,11 +97,21 @@ def encode_queries(model, queries):
                         normalize_embeddings=True, show_progress_bar=True)
 
 
-def topk_indices(Q, P, k):
+def topk_indices(Q, P, k, bias=None):
     out = []
     for s in range(0, len(Q), 1024):
-        out.append((Q[s:s + 1024] @ P.T).topk(k, dim=1).indices.cpu())
+        sc = Q[s:s + 1024] @ P.T
+        if bias is not None:
+            sc = sc - bias
+        out.append(sc.topk(k, dim=1).indices.cpu())
     return torch.cat(out).numpy()
+
+
+def hub_bias(P, Qref, k=CFG['hub_k']):
+    h = torch.empty(P.shape[0], device=P.device)
+    for s in range(0, P.shape[0], 4096):
+        h[s:s + 4096] = (P[s:s + 4096] @ Qref.T).topk(k, dim=1).values.mean(1)
+    return h
 
 
 def rrf(lists, weights, c=CFG['rrf_c']):
