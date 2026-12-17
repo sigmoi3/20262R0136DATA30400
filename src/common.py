@@ -25,7 +25,16 @@ CFG = {
     'bi_warmup': 0.06,
     'hn_from': 3,
     'hn_to': 30,
+    'ance_epochs': 3,
+    'ance_lr': 2e-5,
+    'ance_from': 3,
+    'ance_to': 50,
+    'revpair_epochs': 2,
     'min_rev': 2,
+
+    'q_max_len': 512,
+    'q_perms': 8,
+    'q_seed': 0,
 
     'blend': 0.5,
     'hub_alpha': 0.5,
@@ -46,7 +55,7 @@ CFG = {
 
     'cand': 100,
     'rrf_c': 60,
-    'rrf_w': (0.5, 1.0),
+    'rrf_w': (0.25, 1.0),
 }
 
 
@@ -92,9 +101,26 @@ def encode_items(model, item_ids, passage):
                         normalize_embeddings=True, show_progress_bar=True)
 
 
-def encode_queries(model, queries):
-    return model.encode([query_text(q) for q in queries], batch_size=256, convert_to_tensor=True,
-                        normalize_embeddings=True, show_progress_bar=True)
+def encode_queries(model, queries, tta=False):
+    if not tta:
+        return model.encode([query_text(q) for q in queries], batch_size=256, convert_to_tensor=True,
+                            normalize_embeddings=True, show_progress_bar=True)
+    old_len = model.max_seq_length
+    model.max_seq_length = CFG['q_max_len']
+    rng = random.Random(CFG['q_seed'])
+    acc = None
+    for p in range(CFG['q_perms']):
+        texts = []
+        for q in queries:
+            revs = [r['text'] for r in q['reviews']]
+            if p > 0:
+                rng.shuffle(revs)
+            texts.append(tidy(' '.join(revs)))
+        E = model.encode(texts, batch_size=128, convert_to_tensor=True,
+                         normalize_embeddings=True, show_progress_bar=True)
+        acc = E if acc is None else acc + E
+    model.max_seq_length = old_len
+    return F.normalize(acc, dim=-1)
 
 
 def topk_indices(Q, P, k, bias=None):

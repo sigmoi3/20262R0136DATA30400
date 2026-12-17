@@ -17,8 +17,8 @@ def stage1(catalog, train, test):
     bi = SentenceTransformer(f'{OUT_DIR}/biencoder', device='cuda')
     bi.max_seq_length = CFG['bi_max_len']
     P = encode_items(bi, item_ids, passage)
-    Qt = encode_queries(bi, test)
-    Rt = encode_queries(bi, train)
+    Qt = encode_queries(bi, test, tta=True)
+    Rt = encode_queries(bi, train, tta=True)
 
     row = {iid: k for k, iid in enumerate(item_ids)}
     idx = torch.tensor([row[q['item_id']] for q in train], device=P.device)
@@ -65,6 +65,9 @@ def main():
 
     reranked = stage2(test, first, passage, bank)
     write_submission(reranked, 'stage2_reranker_only')
+
+    with open(f'{OUT_DIR}/stage_rankings.json', 'w') as f:
+        json.dump({'stage1': first, 'stage2': {k: v[:100] for k, v in reranked.items()}}, f)
 
     final = {qid: rrf([reranked[qid], first[qid]], CFG['rrf_w']) for qid in first}
     write_submission(final, f"{CFG['student_id']}_final")
