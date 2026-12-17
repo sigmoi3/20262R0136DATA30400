@@ -7,7 +7,9 @@ Given five reviews of the same product, the pipeline returns the 10 most likely 
 1. **Stage 1 – Bi-encoder retrieval**
    - `facebook/contriever-msmarco`, fine-tuned on (reviews, product) pairs from `train_gold.json` with CachedMultipleNegativesRankingLoss (GradCache), effective batch 512 (mini-batch 32), 6 epochs, lr 5e-5.
    - Query = a random subset (2–5) of the five reviews, re-sampled for every epoch copy.
-   - One BM25 hard negative per pair (BM25 ranks 4–30 on product metadata).
+   - Round 1: one BM25 hard negative per pair (BM25 ranks 4–30 on product metadata).
+   - Round 2: the round-1 model mines its own hard negatives (ranks 4–50), and training continues (lr 2e-5) on 3 epochs of (reviews, product) triples plus 2 epochs of review-to-review triples: 3 reviews of a training product → its other 2 reviews, with 2 reviews of a confusable training product as the negative. This teaches the model that different people's reviews of the same product belong together, which helps when the answer is a training product whose reviews are blended into its vector.
+   - Test-time query encoding: the five reviews are concatenated with max length 512 in 8 different orders (the original order plus 7 shuffles), and the 8 embeddings are averaged. This keeps later reviews from being truncated away. Product passages use max length 320.
    - Products that appear in the training set are represented by `normalize(product_vec + 0.5 × mean(train review vecs))`.
    - Hubness correction: each product's score is reduced by 0.5 × (mean of its 10 highest similarities to all test queries), so products that are close to every query no longer crowd out the right answer.
    - Top 100 candidates per test query.
@@ -15,7 +17,7 @@ Given five reviews of the same product, the pipeline returns the 10 most likely 
    - `cross-encoder/ms-marco-MiniLM-L-6-v2`, fine-tuned with a listwise softmax loss (1 positive + 7 negatives mined from the stage-1 model).
    - Product documents carry up to two training reviews. During training, each query's five reviews are split into 3 (query side) and 2 (document side), and the document-side reviews are attached to the positive with probability 0.5.
    - Re-ranks the top 100 candidates.
-3. **Fusion** – Reciprocal Rank Fusion (k = 60, weights stage-2 : stage-1 = 0.5 : 1) of the two rankings.
+3. **Fusion** – Reciprocal Rank Fusion (k = 60, weights stage-2 : stage-1 = 0.25 : 1) of the two rankings.
 
 ## Environment
 
@@ -39,7 +41,7 @@ bash run.sh
 ```
 
 This installs the packages, trains both models, and writes `outputs/2022250311_final.csv` (the submitted file).
-Total runtime on one L4: about 2.5–3 hours (bi-encoder ~65 min, reranker ~25 min, prediction ~55 min).
+Total runtime on one L4: about 4.5–5 hours (bi-encoder ~2 hours, reranker ~25 min, prediction ~2 hours).
 
 To skip training and use the trained models instead:
 
@@ -49,7 +51,7 @@ To skip training and use the trained models instead:
    ```bash
    mkdir -p outputs && unzip final_models.zip -d outputs
    ```
-3. Run `SKIP_TRAIN=1 bash run.sh` (prediction only, ~1 hour)
+3. Run `SKIP_TRAIN=1 bash run.sh` (prediction only, ~2 hours)
 
 All random seeds are fixed to 42. GPU kernels are not fully deterministic, so a re-run may differ from the leaderboard score in the third decimal place.
 
