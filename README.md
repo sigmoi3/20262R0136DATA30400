@@ -65,7 +65,14 @@ All random seeds are fixed to 42. GPU kernels are not fully deterministic, so a 
 | `src/predict.py` | Inference, fusion, submission file |
 | `01_eda_bm25.ipynb` | Data exploration and BM25 baselines |
 | `02_dense.ipynb` | Pretrained dense retrieval (contriever) and BM25 hybrid |
-| `03_finetune.ipynb` | Bi-encoder fine-tuning, cross-encoder re-ranking, and other experiments in the report |
+| `03_finetune.ipynb` | First bi-encoder fine-tuning and cross-encoder re-ranking experiments |
+| `04_run.ipynb` | Runs `run.sh` on SageMaker; two-model ensemble and post-hoc sensitivity checks (hubness `k`, `alpha`, RRF `c` and weight) |
+| `05_improve.ipynb` | Review-aware product vectors and hubness correction (held-out A/B conditions) |
+| `06_pseudo.ipynb` | Transductive pseudo-labelling and batch-size experiments (256 / 512 / 1024) |
+| `07_ce.ipynb` | Cross-encoder variants, ANCE rounds, category signal, query length and order averaging, review-to-review objective |
+| `08_case_study.ipynb` | Selects success and failure cases from the 1,000 held-out instances (outputs cleared) |
+
+Notebooks are experiment logs. The final submission is produced only by `run.sh`; notebooks 05–08 expect the same `data/` layout and import helpers from `src/`.
 
 ## Pretrained models
 
